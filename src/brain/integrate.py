@@ -18,7 +18,7 @@ from pathlib import Path
 from brain.errors import UserError
 from brain.fsutil import atomic_write
 from brain.marker import ensure_gitignore
-from brain.paths import find_executable
+from brain.paths import brain_command, find_executable, is_frozen
 
 START = "<!-- brain:start -->"
 END = "<!-- brain:end -->"
@@ -54,7 +54,10 @@ class Plan:
 
 
 def launcher() -> tuple[str, list[str]]:
-    """How an editor starts Brain: the `brain` command when installed on PATH, else this interpreter."""
+    """How an editor starts Brain: the bundled brain.exe in the desktop app, the `brain` command when installed on
+    PATH, else this interpreter."""
+    if is_frozen():
+        return brain_command()[0], []
     if find_executable("brain", avoid=[os.getcwd()]):
         return "brain", []
     return sys.executable, ["-m", "brain"]
@@ -120,9 +123,18 @@ def _server(prefix_args: list[str], extra: list[str], typed: bool) -> dict:
     return {"type": "stdio", **entry} if typed else entry
 
 
+def _is_brain_program(command: str) -> bool:
+    return Path(str(command)).name.lower() in ("brain", "brain.exe")
+
+
 def _is_ours(handler: dict) -> bool:
+    """Recognises our hook whichever way it was written: `python -m brain hook`, `brain hook`, or a path to brain.exe
+    (the desktop app), so re-running integrate replaces it and never duplicates it."""
     args = handler.get("args") or []
-    return "hook" in args and ("brain" in args or handler.get("command") == "brain")
+    return "hook" in args and ("brain" in args or _is_brain_program(handler.get("command", "")))
+
+
+_CURSOR_HOOK = re.compile(r'-m brain hook|(^|[\x5c/"\s])brain(\.exe)?"?\s+hook\b', re.I)  # \x5c is a backslash
 
 
 def _set_hook(settings: dict, event: str, matcher: str | None, handler: dict) -> None:
@@ -184,7 +196,7 @@ def _cursor(folder: Path, plan: Plan, with_hooks: bool = False, **_) -> None:
         def hooks_json(data: dict) -> None:
             data["version"] = 1
             entries = data.setdefault("hooks", {}).setdefault("sessionStart", [])
-            entries[:] = [e for e in entries if "-m brain hook" not in e.get("command", "") and not e.get("command", "").startswith("brain hook")]
+            entries[:] = [e for e in entries if not _CURSOR_HOOK.search(e.get("command", ""))]
             entries.append({"type": "command", "command": cmdline([command, *base, "hook", "session-start", "--format", "cursor",
                                                                    "--source", "cursor"])})
         changes.append(_json_change(folder / ".cursor" / "hooks.json", hooks_json))

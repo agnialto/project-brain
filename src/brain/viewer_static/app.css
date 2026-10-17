@@ -71,3 +71,5 @@ pre.brief{background:var(--panel);border:1px solid var(--line);border-radius:12p
 .empty{color:var(--muted);padding:6px 0}
 .body-text{white-space:pre-wrap;overflow-wrap:anywhere}
 [hidden]{display:none !important}
+.edit label.row{display:flex}
+.tabs{flex-wrap:wrap}

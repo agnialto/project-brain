@@ -3,6 +3,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from brain.errors import UserError
+
 
 def brain_home() -> Path:
     env = os.environ.get("BRAIN_HOME")
@@ -12,6 +14,21 @@ def brain_home() -> Path:
 def norm(path) -> str:
     """Canonical string for comparing folder paths."""
     return os.path.normcase(str(Path(path).resolve()))
+
+
+def is_frozen() -> bool:
+    """True when running from a PyInstaller bundle (the desktop app), where `python -m brain` does not exist."""
+    return bool(getattr(sys, "frozen", False))
+
+
+def brain_command() -> list[str]:
+    """The command prefix that runs the brain CLI in a child process: the bundled brain.exe, or this Python."""
+    if is_frozen():
+        exe = Path(sys.executable).parent / ("brain.exe" if os.name == "nt" else "brain")
+        if not exe.is_file():
+            raise UserError(f"brain.exe was not found next to {sys.executable}; reinstall Project Brain")
+        return [str(exe)]
+    return [sys.executable, "-m", "brain"]
 
 
 def find_executable(name: str, avoid=()) -> str | None:

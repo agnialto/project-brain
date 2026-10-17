@@ -24,6 +24,12 @@ pipx install project-brain
 Until the package is published, install from a checkout: `pipx install /path/to/project-brain` (or
 `pip install /path/to/project-brain` inside a virtual environment). Ollama is optional (see below).
 
+## Windows app
+
+Prefer a window to a terminal? Install `ProjectBrainSetup.exe` (or unzip the portable build): a tray app with the
+graph, a guided Add-project flow and one-click editor setup. Editors keep working when the app is closed. See
+[docs/APP.md](docs/APP.md).
+
 ## Quickstart
 
 ```bash

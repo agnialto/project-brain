@@ -13,6 +13,7 @@ import json
 import re
 import secrets
 import socket
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -26,11 +27,20 @@ from brain.registry import Registry
 from brain.tokens import count_tokens
 
 HOST = "127.0.0.1"
-STATIC_DIR = Path(__file__).parent / "viewer_static"
+def resolve_static_dir(module_dir: Path, meipass: str | None) -> Path:
+    """Next to this module normally; inside the PyInstaller bundle when frozen."""
+    direct = Path(module_dir) / "viewer_static"
+    if direct.is_dir() or not meipass:
+        return direct
+    return Path(meipass) / "brain" / "viewer_static"
+
+
+STATIC_DIR = resolve_static_dir(Path(__file__).parent, getattr(sys, "_MEIPASS", None))
 STATIC_FILES = {
     "index.html": "text/html; charset=utf-8",
     "app.js": "application/javascript; charset=utf-8",
     "app.css": "text/css; charset=utf-8",
+    "shell.js": "application/javascript; charset=utf-8",
 }
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")

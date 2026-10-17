@@ -6,7 +6,7 @@ import sys
 import traceback
 from pathlib import Path
 
-from brain import __version__, interview, onboarding, review, staging
+from brain import __version__, interview, onboarding, projects, review, staging
 from brain.errors import BrainError, UserError
 from brain.marker import find_marker, is_ignored, marker_in, read_marker, remote_hash, write_marker, ensure_gitignore
 from brain.paths import brain_home, norm
@@ -43,53 +43,35 @@ def _require_project() -> Project:
 # ---- init ---------------------------------------------------------------------------------
 def cmd_init(args) -> int:
     folder = Path.cwd().resolve()
-    home = brain_home()
     name = args.name or folder.name
-    reg = Registry.open(home)
+    check = projects.inspect(folder)  # looks only; raises if the folder is already tracked or its marker is orphaned
+    link_to = None  # registry row to link, or None to create a new project
+    if check.same_marker:
+        row = check.same_marker
+        print(f"This folder carries the marker of project {row['name']!r}, known at: {', '.join(row['paths'])}")
+        link_to = _choose(args, [row], "same project (add this folder) or a new project")
+    elif check.candidates:
+        print("Existing projects share this folder or git remote:")
+        link_to = _choose(args, check.candidates, "link to one of them or create a new project")
+
+    if link_to is not None:
+        projects.link(folder, link_to)
+        print(f"Linked this folder to {link_to['name']!r}.")
+        return 0
+
+    mode = "confirm"
+    print(f"Folder: {folder}\nProject: {name}\nCapture mode: {mode}\nState after creation: onboarding")
+    if not args.yes and _ask("Create this project? [y/N] ").lower() not in ("y", "yes"):
+        print("Cancelled; nothing was written.")
+        return 1
+    if check.ignored:
+        print("Removed the earlier 'brain ignore' mark for this folder.")
+    project = projects.create(folder, name, mode=mode)
+    print(f"Created {project.name!r} ({project.id}). Writes stay off until the draft is approved (onboarding).")
     try:
-        link_to = None  # registry row to link, or None to create a new project
-
-        if marker_in(folder).is_file():
-            data = read_marker(marker_in(folder))
-            row = reg.get(data["id"]) if reg else None
-            if row is None:
-                raise UserError(f"marker points at unknown project {data['id']}; restore its store or delete .brain/project.toml")
-            if norm(folder) in row["paths"]:
-                raise UserError(f"this folder is already tracked as {row['name']!r}")
-            print(f"This folder carries the marker of project {row['name']!r}, known at: {', '.join(row['paths'])}")
-            link_to = _choose(args, [row], "same project (add this folder) or a new project")
-        elif reg is not None:
-            candidates = reg.find_candidates(folder, remote_hash(folder))
-            if candidates:
-                print("Existing projects share this folder or git remote:")
-                link_to = _choose(args, candidates, "link to one of them or create a new project")
-
-        if link_to is not None:
-            write_marker(folder, link_to["id"], link_to["name"])
-            reg.add_path(link_to["id"], folder)
-            ensure_gitignore(folder)
-            print(f"Linked this folder to {link_to['name']!r}.")
-            return 0
-
-        mode = "confirm"
-        print(f"Folder: {folder}\nProject: {name}\nCapture mode: {mode}\nState after creation: onboarding")
-        if not args.yes and _ask("Create this project? [y/N] ").lower() not in ("y", "yes"):
-            print("Cancelled; nothing was written.")
-            return 1
-        if is_ignored(folder):
-            (folder / ".brain" / "ignore").unlink()
-            print("Removed the earlier 'brain ignore' mark for this folder.")
-        if reg is None:
-            reg = Registry.open(home, create=True)
-        project = Project.create(home, reg, name, folder, mode)
-        print(f"Created {project.name!r} ({project.id}). Writes stay off until the draft is approved (onboarding).")
-        try:
-            return onboarding.start(project, folder, args.cap, _ask, args.yes, args.adopt)
-        finally:
-            project.close()
+        return onboarding.start(project, folder, args.cap, _ask, args.yes, args.adopt)
     finally:
-        if reg is not None:
-            reg.close()
+        project.close()
 
 
 def _choose(args, rows: list[dict], what: str):

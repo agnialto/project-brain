@@ -16,7 +16,7 @@ from mcp.server import MCPServer
 from brain import tools
 from brain.errors import UserError
 from brain.marker import find_marker, read_marker
-from brain.paths import brain_home
+from brain.paths import brain_command, brain_home
 from brain.project import Project
 from brain.registry import Registry
 
@@ -122,7 +122,7 @@ class Router:
         # memory, which keeps the idle footprint inside the 150 MB target. Its stdin and stdout are closed off
         # because this process's stdio is the MCP protocol.
         try:
-            done = subprocess.run([sys.executable, "-m", "brain", "maintain", "--project-id", pid],
+            done = subprocess.run([*brain_command(), "maintain", "--project-id", pid],
                                   cwd=str(folder) if folder and Path(folder).is_dir() else None,
                                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                                   timeout=MAINTENANCE_TIMEOUT)

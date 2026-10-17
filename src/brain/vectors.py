@@ -67,8 +67,14 @@ class LanceVectorStore(VectorStore):
     TABLE = "nodes"
 
     def __init__(self, path: Path, dim: int = DIM):
-        import lancedb  # imported lazily: heavy, and untracked folders must stay fast (R1)
-        import pyarrow as pa
+        try:
+            import lancedb  # imported lazily: heavy, and untracked folders must stay fast (R1)
+            import pyarrow as pa
+        except ImportError as e:
+            from brain.errors import UserError
+
+            raise UserError("this project keeps its vectors in LanceDB, which is not installed here; run "
+                            "'brain rebuild --vector-store sqlite-vec' to move it, or install the 'lance' extra") from e
 
         from datetime import timedelta
 
