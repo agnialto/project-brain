@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "project-brain"
+version = "0.1.0"
+description = "Local per-project memory for AI editors, served over MCP with strict token caps."
+readme = "README.md"
+requires-python = ">=3.11"
+keywords = ["mcp", "memory", "ai", "coding-agents", "knowledge-graph"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development",
+]
+dependencies = [
+    "lancedb==0.40.0",
+    "mcp==2.3.0",
+    "igraph==1.0.0",
+    "sqlite-vec==0.1.9",
+    "numpy>=2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==9.1.1", "psutil>=6"]
+tools = ["bandit>=1.8", "pip-audit>=2.7", "vermin>=1.6", "build>=1.2"]
+
+[project.scripts]
+brain = "brain.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+brain = ["viewer_static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "slow: takes tens of seconds",
+    "package: builds the wheel and installs it into a clean environment (minutes)",
+]
+
+[tool.bandit]
+# subprocess is used only with fixed argument lists and never a shell; programs are resolved from the system PATH
+skips = ["B404", "B603"]
