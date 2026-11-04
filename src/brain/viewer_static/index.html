@@ -12,17 +12,20 @@
   <label class="small muted">Project <select id="project" aria-label="Project"></select></label>
   <div class="stats" id="stats" aria-live="polite"></div>
 </header>
-<div class="tabs" role="tablist" aria-label="Views">
+<div class="frame">
+<nav class="tabs" role="tablist" aria-label="Views">
+  <span class="group" aria-hidden="true">Memory</span>
   <button role="tab" id="tabbtn-graph" data-tab="graph" aria-selected="true">Graph</button>
   <button role="tab" id="tabbtn-brief" data-tab="brief" aria-selected="false">Brief</button>
   <button role="tab" id="tabbtn-review" data-tab="review" aria-selected="false">Review</button>
   <button role="tab" id="tabbtn-doctor" data-tab="doctor" aria-selected="false">Doctor</button>
+  <span class="group appmode" aria-hidden="true" hidden>Manage</span>
   <button role="tab" id="tabbtn-projects" data-apptab="projects" aria-selected="false" class="appmode" hidden>Projects</button>
   <button role="tab" id="tabbtn-add" data-apptab="add" aria-selected="false" class="appmode" hidden>Add project</button>
   <button role="tab" id="tabbtn-connect" data-apptab="connect" aria-selected="false" class="appmode" hidden>Connect editors</button>
   <button role="tab" id="tabbtn-health" data-apptab="health" aria-selected="false" class="appmode" hidden>Health</button>
   <button role="tab" id="tabbtn-settings" data-apptab="settings" aria-selected="false" class="appmode" hidden>Settings</button>
-</div>
+</nav>
 <main>
   <div class="note" id="banner" role="status" hidden></div>
   <div class="note" id="app-notice" role="status" hidden></div>
@@ -31,21 +34,23 @@
     <aside id="filters" aria-label="Filters"></aside>
     <div id="stage">
       <canvas id="cv" role="img" aria-label="Force-directed knowledge graph. Use the detail panel and filters for a text view."></canvas>
+      <div class="legend" id="legend" aria-hidden="true"></div>
       <div class="tools"><button id="btn-fit" type="button">Fit</button><button id="btn-relayout" type="button">Re-run layout</button></div>
       <div class="hint" id="hint">Scroll to zoom. Drag the background to pan. Drag a node to move it. Click a node for details.</div>
     </div>
     <aside id="detail" aria-label="Node details" aria-live="polite"></aside>
   </section>
 
-  <section id="tab-brief" class="panel" hidden aria-label="Briefing preview"></section>
-  <section id="tab-review" class="panel" hidden aria-label="Review queue"></section>
-  <section id="tab-doctor" class="panel" hidden aria-label="Doctor report"></section>
+  <section id="tab-brief" class="panel" hidden aria-label="Briefing preview"><div class="skeleton line"></div><div class="skeleton block"></div></section>
+  <section id="tab-review" class="panel" hidden aria-label="Review queue"><div class="skeleton line"></div><div class="skeleton block"></div></section>
+  <section id="tab-doctor" class="panel" hidden aria-label="Doctor report"><div class="skeleton line"></div><div class="skeleton block"></div></section>
   <section id="tab-projects" class="panel" hidden aria-label="Projects"></section>
   <section id="tab-add" class="panel" hidden aria-label="Add project"></section>
   <section id="tab-connect" class="panel" hidden aria-label="Connect editors"></section>
   <section id="tab-health" class="panel" hidden aria-label="Health"></section>
   <section id="tab-settings" class="panel" hidden aria-label="Settings"></section>
 </main>
+</div>
 <script src="/static/app.js"></script>
 <script src="/static/shell.js"></script>
 </body>

@@ -23,10 +23,34 @@ Your editors still start `brain.exe` themselves, so memory keeps working when th
 | Add project | Pick a folder, free scan, interview, approve or reject each note, commit |
 | Connect editors | Claude Code, Cursor, Antigravity, Claude app: see the exact change, then apply |
 | Health | Editor configs that point at a program that no longer exists, with a one-click Reconnect |
-| Settings | Start with Windows (off by default), data folder, version |
+| Settings | Start with Windows (off by default), data folder, version, backups |
 
 The window's close button hides it to the tray. The tray menu has Open, Start with Windows and Quit, and the tray
 shows a notification when notes are waiting for your review. Launching the app a second time shows the first window.
+
+## More folders and backups
+
+- **Add folder** (on a project's card in Projects, or `brain add-folder <path>` inside the project): makes another
+  folder part of the same project. Editors opened in it get the same memory, and unless you skip the scan its
+  components, TODOs and decision records join the graph as `scanned` notes whose paths start with the folder's name.
+  A folder that belongs to another project is refused.
+- **Weekly backups:** while the app is running it saves one zip a week to `%USERPROFILE%\.brainackups` (the last
+  eight are kept), and you can use **Back up now** in Settings. `brain backup --if-due` does the same from a
+  scheduler. Each zip holds the registry and every project's store. Restoring (Settings, or `brain restore latest`)
+  brings back missing projects; replacing one that exists needs a tick or `--replace`, and the old copy is backed up
+  first. Backups stay on this computer; copy the folder elsewhere yourself if you want an off-machine copy.
+
+## Which chats and editors it works with
+
+| Where you work | How it connects |
+| --- | --- |
+| Claude Code, Cursor, Antigravity | Automatic: Connect editors writes a config in the project folder; they read and record memory themselves |
+| Claude desktop app | Automatic, one project at a time: Connect editors merges one entry into the app's global config; restart the app |
+| A chat without tool support (a website chat, any assistant) | Manual, two clicks: "Copy prompt for chat" gives the briefing plus a note format; paste the chat's `BRAIN NOTES` block back into "Add notes from chat" |
+
+Notes pasted from a chat go through the same checks as tool calls (secret redaction, typed notes only, paused and
+onboarding projects refuse them) and wait in Review when the project is in confirm mode. A line that does not parse is
+reported and skipped, never guessed.
 
 ## Why the rules still hold
 

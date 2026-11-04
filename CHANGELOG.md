@@ -5,6 +5,8 @@
 - **Windows desktop app.** `ProjectBrain.exe` (tray, window, add-project wizard, editor connection, health,
   settings) and a bundled `brain.exe` that editors launch over stdio. Installer (per-user) and portable zip,
   built by `scripts/build_app.py` and checked by `scripts/verify_app.py`. See `docs/APP.md`.
+- **Add folder** to an existing project (`brain add-folder`, Projects tab) and **weekly local backups** with restore
+  (`brain backup`, `brain backups`, `brain restore`, Settings tab).
 - Core freeze-ready: `brain_command()` finds `brain.exe` when frozen, `brain.projects` shares create/link logic
   between the CLI and the app, LanceDB became the optional `lance` extra.
 

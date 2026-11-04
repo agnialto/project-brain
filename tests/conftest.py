@@ -20,6 +20,12 @@ def home(tmp_path, monkeypatch):
     return h
 
 
+@pytest.fixture(autouse=True)
+def _never_touch_real_editor_configs(tmp_path_factory, monkeypatch):
+    """Antigravity's MCP config is a global file; no test may write the real one."""
+    monkeypatch.setenv("BRAIN_ANTIGRAVITY_CONFIG", str(tmp_path_factory.mktemp("antigravity") / "mcp_config.json"))
+
+
 @pytest.fixture
 def work(tmp_path):
     d = tmp_path / "work"

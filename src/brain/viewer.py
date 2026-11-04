@@ -306,6 +306,8 @@ class Handler(BaseHTTPRequestHandler):
         if method == "GET":
             if segs == ["projects"]:
                 return self._projects()
+            if segs == ["version"]:
+                return self._version(query)
             if len(segs) == 1 and segs[0] in ("graph", "brief", "review", "doctor"):
                 return self._with_project(query, segs[0])
             if len(segs) == 2 and segs[0] == "node":
@@ -327,6 +329,27 @@ class Handler(BaseHTTPRequestHandler):
             reg.close()
         return {"projects": [{"id": r["id"], "name": r["name"], "state": r["state"]} for r in rows],
                 "current": self.server.current}
+
+    def _version(self, query: dict) -> dict:
+        """A cheap change signal for live refresh: file sizes and times only, no database is opened."""
+        pid = (query.get("project") or [""])[0]
+        if not PROJECT_ID_RE.match(pid):
+            raise _HttpError(400, "project must be a registered project id")
+        reg = Registry.open(brain_home())
+        row = reg.get(pid) if reg else None
+        if reg:
+            reg.close()
+        if row is None or row["id"] != pid:
+            raise _HttpError(404, "unknown project")
+        base = brain_home() / "projects" / pid
+        parts = []
+        for name in ("graph.sqlite", "graph.sqlite-wal", "meta.toml", "BRIEF.md", "pending", "staging"):
+            try:
+                st = (base / name).stat()
+                parts.append(f"{name}:{st.st_mtime_ns}:{st.st_size}")
+            except OSError:
+                parts.append(f"{name}:-")
+        return {"version": "|".join(parts)}
 
     def _with_project(self, query: dict, what: str):
         project = self._project(query)

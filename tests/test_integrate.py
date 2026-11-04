@@ -60,9 +60,10 @@ def test_claude_code_files(sample):
 
 def test_a_custom_brain_home_travels_into_the_server_config(sample, home):
     p, folder = sample
-    for editor, path in (("claude-code", ".mcp.json"), ("cursor", ".cursor/mcp.json"), ("antigravity", ".agents/mcp_config.json")):
+    for editor, path in (("claude-code", folder / ".mcp.json"), ("cursor", folder / ".cursor/mcp.json"),
+                         ("antigravity", Path(os.environ["BRAIN_ANTIGRAVITY_CONFIG"]))):
         assert cli.main(["integrate", editor, "--yes"]) == 0
-        assert jread(folder / path)["mcpServers"]["brain"]["env"] == {"BRAIN_HOME": str(home)}  # editors do not pass our shell env
+        assert jread(path)["mcpServers"]["brain"]["env"] == {"BRAIN_HOME": str(home)}  # editors do not pass our shell env
 
 
 def test_integrate_is_idempotent(sample, capsys):
@@ -149,8 +150,9 @@ def test_cursor_hooks_are_opt_in(sample):
 def test_antigravity_files(sample):
     p, folder = sample
     assert cli.main(["integrate", "antigravity", "--yes"]) == 0
-    entry = jread(folder / ".agents" / "mcp_config.json")["mcpServers"]["brain"]
-    assert entry["args"][-3:] == ["mcp", "--source", "antigravity"]
+    entry = jread(os.environ["BRAIN_ANTIGRAVITY_CONFIG"])["mcpServers"]["brain"]  # global file: it serves the active project
+    assert entry["args"][-4:] == ["mcp", "--active", "--source", "antigravity"]
+    assert not (folder / ".agents" / "mcp_config.json").exists()
     # Antigravity loads a root AGENTS.md as always-on, so a second rules file would only repeat the block
     assert START in (folder / "AGENTS.md").read_text(encoding="utf-8")
     assert not (folder / ".agents" / "rules").exists()

@@ -12,7 +12,7 @@ EDGE_TYPES = (
     "FIXED_BY", "SUPERSEDES", "BLOCKS", "RELATES_TO",
 )
 STATUSES = ("scanned", "inferred", "confirmed")
-SOURCE_TOOLS = ("claude-code", "cursor", "antigravity", "claude-app", "cli")
+SOURCE_TOOLS = ("claude-code", "cursor", "antigravity", "claude-app", "chat", "cli")
 TASK_STATES = ("todo", "doing", "blocked", "done")
 SEVERITIES = ("low", "medium", "high", "critical")  # PRD names severity but not its scale
 

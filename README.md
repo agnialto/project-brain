@@ -65,7 +65,8 @@ Eleven tools in all; none can create, delete or approve anything, list other pro
 | --- | --- | --- |
 | Claude Code | `.mcp.json`, hooks in `.claude/settings.local.json`, `CLAUDE.md`, `AGENTS.md` | Briefing at session start and after compaction, failure warning before edits, handoff from git state at session end |
 | Cursor | `.cursor/mcp.json`, an always-on rule, `AGENTS.md` (`--with-hooks` adds a session-start hook) | Rule-dependent: the model is told to call the tools |
-| Antigravity | `.agents/mcp_config.json`, `AGENTS.md` | Rule-dependent |
+| Antigravity | its global `~/.gemini/antigravity/mcp_config.json` (serves the active project), `AGENTS.md` | Rule-dependent |
+| Any chat without tools | Copy prompt, then paste back the `BRAIN NOTES` block (Windows app, Connect editors) | Manual |
 | Claude app | A snippet; with `--global` merges into the app's one config file | Model-driven |
 
 Everything is shown as a diff and needs your yes first; running it twice changes nothing. If an editor skips the

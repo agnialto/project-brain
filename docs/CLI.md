@@ -32,6 +32,11 @@ Read commands accept `--json` where it makes sense. Only the human, at a termina
 | `brain mcp` | run the MCP server on stdio |
 | `brain hook` | internal entry point for editor hooks |
 | `brain integrate` | write per-project editor config and instructions |
+| `brain add-folder` | add another folder to this project |
+| `brain backup` | back up all projects to a zip in ~/.brain/backups |
+| `brain backups` | list backups |
+| `brain restore` | restore projects from a backup (a file, a name, or 'latest') |
+| `brain connect` | connect every editor found on this computer, in one step |
 
 ## brain init
 
@@ -207,3 +212,35 @@ write per-project editor config and instructions
 - `--with-hooks`: cursor: also add the sessionStart hook
 - `--global`: claude-app: write the app's global config
 - `--config-path CONFIG_PATH`: claude-app: use this config file instead of the default location
+
+## brain add-folder
+
+add another folder to this project
+
+- `<folder>`
+- `--no-scan`: link the folder without scanning it for notes
+
+## brain backup
+
+back up all projects to a zip in ~/.brain/backups
+
+- `--if-due`: only if the last backup is a week old or more
+
+## brain backups
+
+list backups
+
+## brain restore
+
+restore projects from a backup (a file, a name, or 'latest')
+
+- `<backup>`
+- `--project PROJECT`: restore only this project id (repeatable)
+- `--replace`: overwrite projects that already exist (they are backed up first)
+
+## brain connect
+
+connect every editor found on this computer, in one step
+
+- `--editor EDITOR`: connect only this editor (repeatable) instead of detecting (one of claude-code, cursor, antigravity, claude-app)
+- `--yes`: apply without asking

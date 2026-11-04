@@ -613,6 +613,94 @@ def cmd_integrate(args) -> int:
         project.close()
 
 
+def cmd_connect(args) -> int:
+    """Connect every editor found on this computer in one step (the shortcut for several `brain integrate` runs)."""
+    from brain import integrate
+
+    project = _require_project()
+    try:
+        plans = integrate.connect_plans(project, args.editor or None)
+        if not plans:
+            print("No supported editor was found. Name one: brain connect --editor claude-code")
+            return 1
+        for editor, plan in plans:
+            print(f"== {editor}")
+            print(integrate.diff(plan, project.folder.resolve()) if plan.changes else "  already up to date")
+            for what, _ in plan.actions:
+                print(f"Also: {what}")
+            if plan.blocked:
+                print(f"  SKIPPED: {plan.blocked}")
+        todo = [(e, p) for e, p in plans if (p.changes or p.actions) and not p.blocked]
+        if not todo:
+            return 0
+        if not args.yes and _ask("Apply all of these? [y/N] ").lower() not in ("y", "yes"):
+            print("Nothing written.")
+            return 1
+        for editor, plan in todo:
+            integrate.apply(plan)
+            print(f"Connected {editor}.")
+        print("Restart the editor (the Claude app: quit it fully) so it picks Brain up.")
+        return 0
+    finally:
+        project.close()
+
+
+def cmd_add_folder(args) -> int:
+    project = _require_project()
+    try:
+        out = projects.add_folder(project, Path(args.folder), scan=not args.no_scan)
+        print(f"Added {out['folder']} to {project.name!r}.")
+        if out["scanned"]:
+            print(f"Scanned it: {out['notes_added']} new notes (marked scanned).")
+        else:
+            print("Not scanned." if args.no_scan else "Not scanned: the project is not active yet.")
+        return 0
+    finally:
+        project.close()
+
+
+def _size(n: int) -> str:
+    return f"{n / 1_000_000:.1f} MB" if n >= 1_000_000 else f"{max(1, n // 1000)} KB"
+
+
+def cmd_backup(args) -> int:
+    from brain import backup
+
+    if args.if_due:
+        done = backup.run_if_due()
+        print(f"Backed up to {done}" if done else "No backup is due yet (the last one is less than 7 days old).")
+        return 0
+    print(f"Backed up to {backup.create()}")
+    return 0
+
+
+def cmd_backups(args) -> int:
+    from brain import backup
+
+    found = backup.list_backups()
+    if not found:
+        print("No backups yet. Run: brain backup")
+    for b in found:
+        names = ", ".join(p["name"] for p in b["projects"]) or "-"
+        print(f"{b['name']}  {_size(b['size'])}  {(b['created'] or '?')[:16]}  projects: {names}" + ("" if b["ok"] else "  DAMAGED"))
+    print(f"Folder: {backup.backups_dir()}")
+    return 0
+
+
+def cmd_restore(args) -> int:
+    from brain import backup
+
+    out = backup.restore(args.backup, project_ids=args.project or None, replace=args.replace)
+    for key, label in (("restored", "Restored"), ("replaced", "Replaced"), ("skipped", "Skipped (already exists; use --replace)")):
+        if out[key]:
+            print(f"{label}: {', '.join(out[key])}")
+    if out["safety_backup"]:
+        print(f"What was there before is saved in {out['safety_backup']}.")
+    if not (out["restored"] or out["replaced"]):
+        print("Nothing was restored.")
+    return 0
+
+
 # ---- wiring -----------------------------------------------------------------------------------------
 def build_parser() -> argparse.ArgumentParser:
     p = _Parser(prog="brain", description="Local per-project memory for AI editors.")
@@ -743,6 +831,30 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--global", dest="global_", action="store_true", help="claude-app: write the app's global config")
     s.add_argument("--config-path", help="claude-app: use this config file instead of the default location")
     s.set_defaults(func=cmd_integrate)
+
+    s = sub.add_parser("add-folder", help="add another folder to this project")
+    s.add_argument("folder")
+    s.add_argument("--no-scan", action="store_true", help="link the folder without scanning it for notes")
+    s.set_defaults(func=cmd_add_folder)
+
+    s = sub.add_parser("backup", help="back up all projects to a zip in ~/.brain/backups")
+    s.add_argument("--if-due", action="store_true", help="only if the last backup is a week old or more")
+    s.set_defaults(func=cmd_backup)
+
+    s = sub.add_parser("backups", help="list backups")
+    s.set_defaults(func=cmd_backups)
+
+    s = sub.add_parser("restore", help="restore projects from a backup (a file, a name, or 'latest')")
+    s.add_argument("backup")
+    s.add_argument("--project", action="append", help="restore only this project id (repeatable)")
+    s.add_argument("--replace", action="store_true", help="overwrite projects that already exist (they are backed up first)")
+    s.set_defaults(func=cmd_restore)
+
+    s = sub.add_parser("connect", help="connect every editor found on this computer, in one step")
+    s.add_argument("--editor", action="append", choices=("claude-code", "cursor", "antigravity", "claude-app"),
+                   help="connect only this editor (repeatable) instead of detecting")
+    s.add_argument("--yes", action="store_true", help="apply without asking")
+    s.set_defaults(func=cmd_connect)
     return p
 
 

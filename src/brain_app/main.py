@@ -69,6 +69,7 @@ def _screenshots(window, folder: Path) -> list[str]:
     from PIL import ImageGrab
 
     folder.mkdir(parents=True, exist_ok=True)
+    window.on_top = True  # a screen grab sees whatever is in front, so keep this window there while grabbing
     saved = []
     for tab in ("projects", "add", "connect", "health", "settings", "graph", "review", "doctor", "brief"):
         window.evaluate_js(f"document.getElementById('tabbtn-{tab}').click()")
@@ -77,6 +78,7 @@ def _screenshots(window, folder: Path) -> list[str]:
         path = folder / f"{tab}.png"
         shot.save(path)
         saved.append(str(path))
+    window.on_top = False
     return saved
 
 
@@ -136,6 +138,21 @@ def run(args) -> int:
 
         watcher = ReviewWatcher(on_pending)
 
+        def weekly_backup():
+            from brain import backup
+
+            while not quitting.wait(1800 if backup_checked.get("done") else 20):  # first check shortly after start, then twice an hour
+                backup_checked["done"] = True
+                try:
+                    made = backup.run_if_due()
+                except Exception:  # nosec B110 - a failed backup is retried at the next check
+                    made = None
+                if made:
+                    tray.notify(f"Weekly backup saved: {made.name}")
+
+        backup_checked: dict = {}
+        threading.Thread(target=weekly_backup, name="brain-backup", daemon=True).start()
+
         def listen_for_second_launch():
             while not quitting.is_set():
                 if single_instance.wait_for_wake(timeout=1.0):
@@ -162,7 +179,10 @@ def run(args) -> int:
                 outcome["wizard"] = _wizard(window, args.wizard)
             if args.shots:
                 outcome["shots"] = _screenshots(window, Path(args.shots))
-            outcome.update(ok=kind == "function" and bool(listed and listed.get("ok")) and (not args.wizard or outcome["wizard"]["ok"]),
+            time.sleep(1.0)
+            screens = window.evaluate_js("document.getElementById('tabbtn-projects').hidden === false")  # shell.js ran
+            outcome.update(screens=screens)
+            outcome.update(ok=kind == "function" and bool(screens) and bool(listed and listed.get("ok")) and (not args.wizard or outcome["wizard"]["ok"]),
                            bridge=kind, listed=listed)
         except Exception as e:
             outcome.update(ok=False, error=f"{type(e).__name__}: {e}")

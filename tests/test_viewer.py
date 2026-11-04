@@ -332,3 +332,25 @@ def test_view_command_prints_a_tokened_loopback_url(home, make_project, work, mo
     assert cli.main(["view", "--no-serve"]) == 0
     out = capsys.readouterr().out
     assert re.search(r"http://127\.0\.0\.1:\d+/#token=[\w-]{20,}", out)
+
+
+def test_version_signal_changes_when_the_project_changes(viewer, make_project, work):
+    p, task, comp = bulk_project(make_project, work, 5)
+    status, first = jcall(viewer, "GET", f"/api/version?project={p.id}")
+    assert status == 200 and first["version"]
+    assert jcall(viewer, "GET", f"/api/version?project={p.id}")[1] == first  # nothing changed: same signal
+    p.add_node(mk("Decision", "Another", "A new decision for the signal.", choice="a", reason="b"))
+    assert jcall(viewer, "GET", f"/api/version?project={p.id}")[1] != first
+    assert jcall(viewer, "GET", "/api/version?project=nope")[0] in (400, 404)
+
+
+def test_static_scripts_are_syntactically_valid():
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    for name in ("app.js", "shell.js"):
+        done = subprocess.run([node, "--check", str(STATIC / name)], capture_output=True, text=True)
+        assert done.returncode == 0, f"{name}: {done.stderr}"

@@ -41,6 +41,7 @@
     el.hidden = !msg;
     el.classList.toggle('error', !!isError);
   }
+  $('banner').addEventListener('click', () => { banner(''); });
   function fail(err) { banner(err && err.status === 401 ? 'The token is missing or wrong. Open the address that "brain view" printed.' : 'Error: ' + (err && err.message || err), true); }
 
   /* ---------- state ---------- */
@@ -69,7 +70,9 @@
     }
     return TYPE_COLORS[n.type] || GRAY;
   }
-  const radius = (n) => 5 + n.imp * 1.6;
+  const radius = (n) => 6 + n.imp * 1.7;
+  const REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const BORN_MS = 900;
   const isVisible = (n) => !!(S.types[n.type] && S.status[n.status] && (S.showSuper || !n.until));
 
   function refreshVisible() {
@@ -106,6 +109,17 @@
     const byId = {};
     S.nodes.forEach((n) => { byId[n.id] = n; });
     S.edges = g.edges.map((e) => ({ s: byId[e[0]], t: byId[e[1]], type: e[2] })).filter((e) => e.s && e.t);
+    if (keep && !REDUCED) {
+      // The one signature moment: a note that arrives while you watch grows out of the note it is linked to.
+      const now = performance.now();
+      S.nodes.forEach((n) => {
+        if (prev[n.id]) { return; }
+        const link = S.edges.find((e) => (e.s === n && prev[e.t.id]) || (e.t === n && prev[e.s.id]));
+        if (link) { const anchor = link.s === n ? link.t : link.s; n.x = anchor.x + (Math.random() - 0.5) * 30; n.y = anchor.y + (Math.random() - 0.5) * 30; }
+        n.born = now;
+      });
+      if (S.nodes.some((n) => n.born)) { bornLoop(); }
+    }
     rebuildIndex();
     if (!keep) {
       TYPES.forEach((t) => { S.types[t] = true; });
@@ -115,9 +129,21 @@
     refreshVisible();
   }
 
+  function bornLoop() {
+    if (S.bornRunning) { return; }
+    S.bornRunning = true;
+    const go = () => {
+      draw();
+      const now = performance.now();
+      if (S.nodes.some((n) => n.born && now - n.born < BORN_MS)) { requestAnimationFrame(go); } else { S.bornRunning = false; }
+    };
+    requestAnimationFrame(go);
+  }
+
   function loadProject(pid, keep) {
     const t0 = performance.now();
     S.pid = pid;
+    if (S.onProjectLoaded) { S.onProjectLoaded(); }
     return api('GET', '/api/graph?project=' + enc(pid)).then((g) => {
       applyGraph(g, keep);
       S.perf.graphMs = Math.round(performance.now() - t0);
@@ -323,16 +349,24 @@
 
     /* nodes */
     const shown = [];
+    const nowT = performance.now();
+    const soft = S.vis.length <= 600;  // glow only while it is cheap
     const margin = 24 / S.k;
     for (let i = 0; i < S.vis.length; i++) {
       const n = S.vis[i];
       if (n.x < vx0 - margin || n.x > vx1 + margin || n.y < vy0 - margin || n.y > vy1 + margin) { continue; }
       shown.push(n);
-      const r = radius(n);
+      const age = n.born ? nowT - n.born : BORN_MS;
+      const t = Math.min(1, age / BORN_MS);
+      const r = radius(n) * (t < 1 ? 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2) : 1) * (t < 0.12 ? t / 0.12 : 1);
       const dim = (focus && !nb[n.id]) || (ms && !ms.set[n.id]);
       ctx.globalAlpha = dim ? 0.16 : (n.until ? 0.5 : 1);
       ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
-      ctx.fillStyle = colorOf(n); ctx.fill();
+      ctx.fillStyle = colorOf(n);
+      if (soft && !dim) { ctx.shadowColor = colorOf(n); ctx.shadowBlur = (n.id === focus ? 22 : 10) * S.dpr; }
+      ctx.fill();
+      ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
+      ctx.lineWidth = 1.5 / S.k; ctx.strokeStyle = theme.bg; ctx.stroke();
       if (n.status === 'inferred' || n.draft) {
         ctx.setLineDash([3 / S.k, 3 / S.k]); ctx.lineWidth = 2 / S.k; ctx.strokeStyle = theme.text; ctx.stroke(); ctx.setLineDash([]);
       }
@@ -343,6 +377,10 @@
       if (ms && ms.set[n.id]) {
         ctx.globalAlpha = 1; ctx.lineWidth = 3 / S.k; ctx.strokeStyle = '#EF9F27';
         ctx.beginPath(); ctx.arc(n.x, n.y, r + 4 / S.k, 0, Math.PI * 2); ctx.stroke();
+      }
+      if (t < 1) {
+        ctx.globalAlpha = (1 - t) * 0.8; ctx.lineWidth = 2 / S.k; ctx.strokeStyle = theme.text;
+        ctx.beginPath(); ctx.arc(n.x, n.y, r + (6 + 26 * t) / S.k, 0, Math.PI * 2); ctx.stroke();
       }
       if (n.id === S.selected) {
         ctx.globalAlpha = 1; ctx.lineWidth = 3 / S.k; ctx.strokeStyle = '#378ADD';
@@ -587,7 +625,17 @@
       $('tab-' + t).hidden = !on; $('tabbtn-' + t).setAttribute('aria-selected', on ? 'true' : 'false');
     });
     if (name === 'graph') { resize(); draw(); }
+    enter($('tab-' + name));
   }
+  function enter(el) {
+    if (!el || REDUCED) { return; }
+    el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter');
+  }
+  window.__brainEnter = enter;
+  (function legend() {
+    const box = $('legend'); if (!box) { return; }
+    box.innerHTML = TYPES.filter((t) => t !== 'Session').map((t) => '<span><i class="dot t-' + t + '"></i>' + t + '</span>').join('');
+  })();
   function goto(id) {
     const n = S.byId[id]; if (!n) { return; }
     ensureVisible(n); showTab('graph');
@@ -643,6 +691,20 @@
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     if (mq.addEventListener) { mq.addEventListener('change', () => { readTheme(); draw(); }); }
   }
+
+  /* ---------- live refresh: poll a cheap change signal and reload when the project changed ---------- */
+  let lastVersion = null, refreshing = false;
+  function pollVersion() {
+    if (!S.pid || refreshing || document.hidden) { return; }
+    api('GET', '/api/version?project=' + enc(S.pid)).then((r) => {
+      if (lastVersion === null || r.version === lastVersion) { lastVersion = r.version; return; }
+      lastVersion = r.version; refreshing = true;
+      return Promise.all([refetchGraphKeepingLayout(), fetchBrief(), fetchReview(), fetchDoctor()]).then(() => { refreshing = false; }, (e) => { refreshing = false; throw e; });
+    }).catch(() => { refreshing = false; });
+  }
+  setInterval(pollVersion, 4000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { pollVersion(); } });
+  S.onProjectLoaded = () => { lastVersion = null; };
 
   /* ---------- start ---------- */
   readTheme();

@@ -50,6 +50,7 @@ class Plan:
     changes: list = field(default_factory=list)
     notes: list = field(default_factory=list)      # shown after applying: the manual steps left
     actions: list = field(default_factory=list)    # (description, callable) run after the files are written
+    blocked: str = ""                              # why this plan must not be applied right now
     snippet: str = ""                              # printed instead of writing (Claude app without --global)
 
 
@@ -207,14 +208,42 @@ def _cursor(folder: Path, plan: Plan, with_hooks: bool = False, **_) -> None:
         plan.notes.append("Optional: re-run with --with-hooks to inject the briefing at session start through Cursor's hooks.")
 
 
-def _antigravity(folder: Path, plan: Plan, **_) -> None:
-    def mcp(data: dict) -> None:
-        data.setdefault("mcpServers", {})["brain"] = _server(["mcp"], ["--source", "antigravity"], typed=False)
+def antigravity_config_path() -> Path:
+    """Antigravity's MCP servers live in one global file (Manage MCP Servers > View raw config shows it)."""
+    override = os.environ.get("BRAIN_ANTIGRAVITY_CONFIG")
+    return Path(override) if override else Path.home() / ".gemini" / "antigravity" / "mcp_config.json"
 
-    plan.changes += [c for c in (_json_change(folder / ".agents" / "mcp_config.json", mcp),
-                                 _block_change(folder / "AGENTS.md")) if c]
-    plan.notes += ["Restart Antigravity; check the server under Manage MCP Servers > View raw config.",
+
+def _antigravity(folder: Path, plan: Plan, project=None, config_path: Path | None = None, **_) -> None:
+    """Global config, so Brain serves the active project (one at a time, like the Claude app); AGENTS.md stays per project."""
+    entry = _server(["mcp"], ["--active", "--source", "antigravity"], typed=False)
+
+    def mcp(data: dict) -> None:
+        data.setdefault("mcpServers", {})["brain"] = entry
+
+    path = Path(config_path) if config_path else antigravity_config_path()
+    plan.changes += [c for c in (_json_change(path, mcp), _block_change(folder / "AGENTS.md")) if c]
+    if project is not None:
+        def set_active() -> None:
+            from brain.server import active_project_file
+            atomic_write(active_project_file(), project.id)
+
+        plan.actions.append((f"set the active project for Antigravity to {project.name!r} (same as: brain use {project.name})", set_active))
+    plan.notes += ["Fully restart Antigravity and open a new conversation; check 'brain' under Manage MCP Servers.",
+                   "Antigravity's MCP config is global, so it serves one project at a time; switch with: brain use <name>.",
                    "Antigravity has no hooks here, so it depends on AGENTS.md; .brain/BRIEF.md is the fallback."]
+
+
+def claude_app_running() -> bool:
+    """The Claude app rewrites its config file from memory while it runs, which erases an edit made behind its back."""
+    if sys.platform != "win32":
+        return False
+    try:
+        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq claude.exe", "/FO", "CSV", "/NH"], capture_output=True,
+                             text=True, timeout=10).stdout  # nosec B603 B607 - fixed arguments, no user input
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return "claude.exe" in out.lower()
 
 
 def claude_desktop_config_path() -> Path:
@@ -295,3 +324,30 @@ def apply(plan: Plan) -> None:
         atomic_write(c.path, c.new)
     for _, fn in plan.actions:
         fn()
+
+
+def detect_editors() -> list[str]:
+    """Editors that look installed on this computer: a program on PATH, or the app's own config folder."""
+    found = []
+    if find_executable("claude"):
+        found.append("claude-code")
+    if find_executable("cursor") or (Path.home() / ".cursor").is_dir():
+        found.append("cursor")
+    if find_executable("antigravity") or (Path.home() / ".gemini" / "antigravity").is_dir():
+        found.append("antigravity")
+    if claude_desktop_config_path().parent.is_dir():
+        found.append("claude-app")
+    return found
+
+
+def connect_plans(project, editors: list[str] | None = None) -> list[tuple[str, Plan]]:
+    """One plan per editor for the 'connect everything' shortcut: hooks on for Claude Code, global merge for the Claude app."""
+    if project.folder is None:
+        raise UserError("this project's folder is not known")
+    chosen = editors if editors is not None else detect_editors()
+    plans = [(e, build_plan(e, project.folder, project=project, with_hooks=(e == "claude-code"), global_=(e == "claude-app")))
+             for e in chosen]
+    for e, plan in plans:
+        if e == "claude-app" and (plan.changes or plan.actions) and claude_app_running():
+            plan.blocked = "Quit the Claude app completely (also its tray icon), then connect again: while it runs it overwrites its own config."
+    return plans

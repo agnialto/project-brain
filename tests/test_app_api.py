@@ -195,3 +195,98 @@ def test_health_finds_editor_configs_that_point_at_a_missing_program(home, api, 
 def test_settings_report_version_and_data_folder(home, api):
     s = api.get_settings()
     assert s["ok"] and s["data_dir"] == str(home) and s["version"] and isinstance(s["autostart"], bool)
+
+
+# ---- chat windows without tools ----------------------------------------------------------------------------------------------------
+CHAT_REPLY = """Sure, here is the summary.
+
+BRAIN NOTES
+DECISION: Use Postgres | We chose Postgres | The team already runs it
+FAILURE: Cache stampede | Cached every key for 1s | Load spiked every second
+TASK: Add rate limiting | doing | Wire the limiter into checkout
+HANDOFF: schema drafted | rate limiter | finish the limiter | do not log card numbers
+DECISION: only two parts | missing
+"""
+
+
+def test_chat_prompt_carries_the_briefing_and_the_format(home, api, tmp_path):
+    p = build_sample(tmp_path / "shop")
+    text = api.chat_prompt(p.id)["text"]
+    assert "BRAIN NOTES" in text and "DECISION:" in text and "idempotency" in text.lower()
+
+
+def test_chat_notes_become_typed_notes_and_bad_lines_are_reported(home, api, tmp_path):
+    p = build_sample(tmp_path / "shop")  # auto mode: notes are written straight away
+    before = len(p.list_nodes())
+    out = api.chat_capture(p.id, CHAT_REPLY)
+    assert out["ok"] and [r["kind"] for r in out["recorded"]] == ["DECISION", "FAILURE", "TASK", "HANDOFF"]
+    assert len(out["problems"]) == 1 and "only two parts" in out["problems"][0]
+    p2 = Project(p.home, p.id, p.folder)
+    assert len(p2.list_nodes()) == before + 4
+    assert {n.source_tool for n in p2.list_nodes() if n.title in ("Use Postgres", "Cache stampede")} == {"chat"}
+    p2.close()
+
+
+def test_chat_notes_wait_for_review_in_confirm_mode_and_a_paused_project_refuses(home, api, tmp_path):
+    p = build_sample(tmp_path / "shop")
+    p.set_mode("confirm")
+    out = api.chat_capture(p.id, CHAT_REPLY)
+    assert all(r["queued"] for r in out["recorded"])
+    assert api.review_items(p.id)["items"]
+    p.set_mode("auto"); p.set_state("paused")
+    refused = api.chat_capture(p.id, CHAT_REPLY)
+    assert refused["ok"] and not refused["recorded"] and len(refused["rejected"]) == 4
+
+
+def test_chat_capture_rejects_text_without_notes(home, api, tmp_path):
+    p = build_sample(tmp_path / "shop")
+    assert api.chat_capture(p.id, "thanks, nothing to record")["ok"] is False
+    assert api.chat_capture(p.id, "")["ok"] is False
+
+
+# ---- one-step connect ---------------------------------------------------------------------------------------------------------------
+def test_connect_all_previews_then_writes_then_is_idempotent(home, api, tmp_path):
+    p = build_sample(tmp_path / "shop")
+    mcp, cursor = p.folder / ".mcp.json", p.folder / ".cursor" / "mcp.json"
+    for f in (mcp, cursor):
+        f.unlink(missing_ok=True)
+    preview = api.connect_all(p.id, ["claude-code", "cursor"])
+    assert preview["ok"] and not preview["applied"] and not mcp.exists() and not cursor.exists()
+    done = api.connect_all(p.id, ["claude-code", "cursor"], True)
+    assert done["ok"] and mcp.is_file() and cursor.is_file()
+    again = api.connect_all(p.id, ["claude-code", "cursor"], True)
+    assert all(e["up_to_date"] for e in again["editors"])
+
+
+def test_brain_connect_command(home, tmp_path, monkeypatch, capsys):
+    p = build_sample(tmp_path / "shop")
+    (p.folder / ".cursor" / "mcp.json").unlink(missing_ok=True)
+    monkeypatch.chdir(p.folder)
+    assert cli.main(["connect", "--editor", "cursor", "--yes"]) == 0
+    assert (p.folder / ".cursor" / "mcp.json").is_file() and "Connected cursor" in capsys.readouterr().out
+    assert cli.main(["connect", "--editor", "cursor", "--yes"]) == 0
+
+
+def test_a_running_claude_app_blocks_only_its_own_step(home, api, tmp_path, monkeypatch):
+    from brain import integrate
+
+    p = build_sample(tmp_path / "shop")
+    cfg = tmp_path / "claude_desktop_config.json"
+    monkeypatch.setattr(integrate, "claude_desktop_config_path", lambda: cfg)
+    monkeypatch.setattr(integrate, "claude_app_running", lambda: True)
+    out = api.connect_all(p.id, ["cursor", "claude-app"], True)
+    rows = {e["editor"]: e for e in out["editors"]}
+    assert rows["claude-app"]["blocked"] and not cfg.exists() and (p.folder / ".cursor" / "mcp.json").is_file()
+    monkeypatch.setattr(integrate, "claude_app_running", lambda: False)
+    assert api.connect_all(p.id, ["claude-app"], True)["ok"] and "brain" in json.loads(cfg.read_text(encoding="utf-8"))["mcpServers"]
+
+
+def test_antigravity_writes_the_global_config_and_keeps_other_servers(home, api, tmp_path, monkeypatch):
+    import os
+
+    p = build_sample(tmp_path / "shop")
+    cfg = Path(os.environ["BRAIN_ANTIGRAVITY_CONFIG"])
+    cfg.write_text(json.dumps({"mcpServers": {"unity-mcp": {"command": "x"}}}), encoding="utf-8")
+    assert api.connect_all(p.id, ["antigravity"], True)["ok"]
+    servers = json.loads(cfg.read_text(encoding="utf-8"))["mcpServers"]
+    assert set(servers) == {"unity-mcp", "brain"} and "--active" in servers["brain"]["args"]

@@ -14,7 +14,7 @@ import sys
 from contextlib import contextmanager
 from pathlib import Path
 
-from brain import (__version__, checks, exports, integrate, interview, onboarding, projects, review, staging,
+from brain import (__version__, backup, chatbridge, checks, exports, integrate, interview, onboarding, projects, review, staging,
                    summary)
 from brain.errors import BrainError, UserError
 from brain.marker import marker_in
@@ -201,8 +201,82 @@ class AppApi:
             if not plan.changes and not plan.actions:
                 note = "the Claude app has one global config file: nothing was written" if plan.snippet else f"already up to date for {editor}"
                 return {"written": [], "message": note, "notes": plan.notes}
+            if editor == "claude-app" and not config_path and integrate.claude_app_running():
+                raise UserError("Quit the Claude app completely (also its tray icon) first: while it runs it overwrites its own config.")
             integrate.apply(plan)
             return {"written": [str(c.path) for c in plan.changes], "message": f"connected {editor}", "notes": plan.notes}
+
+    @_safe
+    def connect_all(self, project_id, editors=None, apply=False):
+        """The one-click shortcut: connect every editor found here. apply=False only reports what would change."""
+        with _project(project_id) as project:
+            plans = integrate.connect_plans(project, editors)
+            rows = [{"editor": e, "changes": [str(c.path) for c in p.changes], "actions": [w for w, _ in p.actions],
+                     "notes": p.notes, "up_to_date": not (p.changes or p.actions), "blocked": p.blocked} for e, p in plans]
+            if apply:
+                for _e, p in plans:
+                    if (p.changes or p.actions) and not p.blocked:
+                        integrate.apply(p)
+            return {"editors": rows, "applied": bool(apply), "found": [e for e, _ in plans]}
+
+    # ---- folders and backups -------------------------------------------------------------------------------------------------
+    @_safe
+    def add_folder(self, project_id, path, scan=True):
+        folder = _folder(path)
+        with _project(project_id) as project:
+            return projects.add_folder(project, folder, scan=bool(scan))
+
+    @_safe
+    def project_folders(self, project_id):
+        row = _row(project_id)
+        return {"folders": [{"path": p, "exists": Path(p).is_dir(), "linked": marker_in(Path(p)).is_file()} for p in row["paths"]]}
+
+    @_safe
+    def backup_list(self):
+        last = backup.latest_time()
+        return {"backups": backup.list_backups(), "folder": str(backup.backups_dir()),
+                "last": last.isoformat() if last else None, "due": backup.is_due()}
+
+    @_safe
+    def backup_now(self):
+        return {"name": backup.create(reason="manual").name}
+
+    @_safe
+    def backup_restore(self, name, project_ids=None, replace=False):
+        if not isinstance(name, str) or "/" in name or "\\" in name:
+            raise UserError("choose a backup from the list")
+        return backup.restore(name, project_ids=project_ids or None, replace=bool(replace))
+
+    @_safe
+    def open_backup_folder(self):
+        folder = backup.backups_dir()
+        if not folder.is_dir():
+            raise UserError("no backups yet")
+        os.startfile(folder)  # nosec B606 - a folder we resolved ourselves; Windows only
+        return {}
+
+    # ---- chat windows without tools -----------------------------------------------------------------------------------------------
+    @_safe
+    def chat_prompt(self, project_id):
+        with _project(project_id) as project:
+            return {"text": chatbridge.prompt(project)}
+
+    @_safe
+    def chat_capture(self, project_id, text):
+        if not isinstance(text, str) or not text.strip():
+            raise UserError("paste the chat's BRAIN NOTES block first")
+        with _project(project_id) as project:
+            return chatbridge.capture(project, text)
+
+    @_safe
+    def use_project(self, project_id):
+        """Pick the project the Claude app serves (same as `brain use <name>`)."""
+        from brain.server import active_project_file
+        from brain.fsutil import atomic_write
+
+        with _project(project_id) as project:
+            atomic_write(active_project_file(), project.id)
+            return {"project": _brief(project)}
 
     # ---- state ------------------------------------------------------------------------------------------------------------
     @_safe
@@ -271,7 +345,7 @@ class AppApi:
                                  "fix": "relink", "file": None})
                 continue
             for editor, rel in EDITOR_CONFIGS:
-                config = folder / rel
+                config = integrate.antigravity_config_path() if editor == "antigravity" else folder / rel
                 if not config.is_file():
                     continue
                 try:

@@ -26,6 +26,19 @@ _COLS = ["id", "type", "title", "summary", "body", "status", "created_at", "vali
          "superseded_by", "source_tool", "cluster_id", "importance", "last_accessed", "access_count"]
 
 
+def copy_database(src: Path, dst: Path) -> None:
+    """A consistent copy of a SQLite file that another process may be writing (SQLite's own backup call)."""
+    source = sqlite3.connect(f"file:{Path(src).as_posix()}?mode=ro", uri=True, timeout=15)
+    try:
+        target = sqlite3.connect(dst)
+        try:
+            source.backup(target)
+        finally:
+            target.close()
+    finally:
+        source.close()
+
+
 class GraphStore(ABC):
     @abstractmethod
     def put_node(self, node: Node) -> None: ...

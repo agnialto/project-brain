@@ -77,3 +77,52 @@ def link(folder, row: dict, home: Path | None = None) -> None:
         ensure_gitignore(folder)
     finally:
         reg.close()
+
+
+def add_folder(project, folder, home: Path | None = None, scan: bool = True) -> dict:
+    """Make another folder part of an existing project: editors opened there get the same memory, and (unless
+    scan is off) its components, TODOs and decision records join the graph as `scanned` notes. Their paths carry the
+    folder's name as a prefix, so two folders never collide and the main folder's change tracking is untouched."""
+    from brain import brief
+    from brain.draft import build_draft
+    from brain.scan import scan_folder
+
+    folder = Path(folder).resolve()
+    if not folder.is_dir():
+        raise UserError(f"{folder} is not a folder")
+    reg = Registry.open(home or brain_home())
+    if reg is None:
+        raise UserError("no registry")
+    try:
+        row = reg.get(project.id)
+        if row is None:
+            raise UserError("unknown project")
+        if norm(folder) in row["paths"]:
+            raise UserError(f"{folder} is already part of {project.name!r}")
+        if marker_in(folder).is_file() and read_marker(marker_in(folder))["id"] != project.id:
+            raise UserError(f"{folder} already belongs to another project; forget that one first")
+        write_marker(folder, project.id, project.name)
+        reg.add_path(project.id, folder)
+        ensure_gitignore(folder)
+    finally:
+        reg.close()
+    added = 0
+    scanned = bool(scan and project.state == "active")
+    if scanned:
+        result = scan_folder(folder)
+        for key in ("components", "todos", "adrs"):
+            for entry in getattr(result, key):
+                entry["path"] = f"{folder.name}/{entry['path']}"
+        result.history_decisions, result.history_failures = [], []
+        known = [(c.extra["paths"][0], c.id) for c in project.list_nodes(types=["Component"]) if c.extra.get("paths")]
+        have = {(n.type, n.title) for n in project.list_nodes(include_history=True)}
+        items = []
+        for node, edges in build_draft(result, known, include_project=False, include_history=False):
+            if (node.type, node.title) not in have:
+                have.add((node.type, node.title))
+                items.append((node, edges))
+        if items:
+            project.add_many(items)
+            brief.write_brief(project)
+        added = len(items)
+    return {"folder": str(folder), "notes_added": added, "scanned": scanned}
