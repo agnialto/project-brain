@@ -27,3 +27,7 @@ GEMINI.md
 # Demo video recordings (large binaries)
 demo_video/out/
 demo_video/*.log
+
+# Private planning documents and scratch files
+tmp/
+*.pdf
