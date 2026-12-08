@@ -5,3 +5,25 @@ __pycache__/
 *.egg-info/
 build/
 dist/
+
+# Project Brain memory and AI editor context (kept local, never committed)
+.brain/
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+GEMINI.md
+.mcp.json
+.cursor/
+.cursorrules
+.agents/
+.gemini/
+.windsurf/
+.windsurfrules
+.continue/
+.github/copilot-instructions.md
+.aider*
+
+# Demo video recordings (large binaries)
+demo_video/out/
+demo_video/*.log
