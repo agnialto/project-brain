@@ -1,0 +1,39 @@
+name: First-run tester feedback
+description: Tell us where setup stopped or whether a fresh session recalled useful context.
+title: "[First run] "
+body:
+  - type: markdown
+    attributes:
+      value: "Thanks for trying Brain. Do not paste credentials, private code, personal paths, or tokenized viewer URLs. Short sanitized errors are enough."
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, Python version and editor/version.
+    validations:
+      required: true
+  - type: dropdown
+    id: stage
+    attributes:
+      label: How far did you get?
+      options:
+        - Installing from source
+        - Creating and activating the disposable project
+        - Reading the briefing or opening the graph
+        - Connecting Claude Code
+        - Retrieving context in a fresh session
+        - Trying it on a small real project
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What happened?
+      description: What you expected, what actually happened, and the first confusing step. Include only sanitized errors.
+    validations:
+      required: true
+  - type: textarea
+    id: usefulness
+    attributes:
+      label: Would you use this again?
+      description: If you reached a fresh session, was the recalled context useful? What would need to change?

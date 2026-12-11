@@ -1,5 +1,11 @@
 # Project Brain
 
+By **Agnialto**. Local memory for AI coding sessions.
+
+**New here?** [43-second demo](https://raw.githubusercontent.com/agnialto/project-brain/main/docs/media/project-brain-short.mp4) · [Try Brain in a disposable folder](docs/TRY_BRAIN.md) · [Report your setup experience](https://github.com/agnialto/project-brain/issues/new?template=tester-feedback.yml)
+
+Looking for **three Claude Code users** to try one small project and report where setup gets confusing. No private repository, payment or testimonial required.
+
 A local, per-project memory that lets any AI editor pick up where the last session stopped, using a small and
 strictly capped amount of context.
 
@@ -15,20 +21,34 @@ went wrong. It makes no paid API calls and sends nothing off your machine.
 
 ## Install
 
-Brain needs **Python 3.11 or newer** and runs on Windows, macOS and Linux.
+The package-registry release is not available yet. Install from this public repository with **Git** and **Python 3.11+**. The source CLI/MCP server targets Windows, macOS and Linux; this tester path is checked on Windows. Other platforms and editor integrations still need real-world testing.
 
 ```bash
-pipx install project-brain
+git clone https://github.com/agnialto/project-brain.git
+cd project-brain
+python -m venv .venv
 ```
 
-Until the package is published, install from a checkout: `pipx install /path/to/project-brain` (or
-`pip install /path/to/project-brain` inside a virtual environment). Ollama is optional (see below).
+On **Windows PowerShell** (no activation or execution-policy change needed):
 
-## Windows app
+```powershell
+.\.venv\Scripts\python.exe -m pip install .
+.\.venv\Scripts\brain.exe --version
+```
 
-Prefer a window to a terminal? Install `ProjectBrainSetup.exe` (or unzip the portable build): a tray app with the
-graph, a guided Add-project flow and one-click editor setup. Editors keep working when the app is closed. See
-[docs/APP.md](docs/APP.md).
+On **macOS/Linux** (use `python3` to create the environment if needed):
+
+```bash
+.venv/bin/python -m pip install .
+.venv/bin/brain --version
+```
+
+Keep this installation folder in place: editor integration uses its executable path. Ollama is optional.
+For the first run, follow [the disposable-folder walkthrough](docs/TRY_BRAIN.md); it includes expected results and feedback prompts.
+
+## Desktop app
+
+Desktop source and Windows build instructions are in [docs/APP.md](docs/APP.md). No ready-to-download desktop release is linked here yet. Use the source CLI path above for this test.
 
 ## Quickstart
 
